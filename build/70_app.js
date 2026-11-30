@@ -440,7 +440,9 @@ document.addEventListener('click', async e => {
   }
   if ((el = cl('[data-gx]'))) { await gxAction(el.getAttribute('data-gx')); return; }
   if ((el = cl('[data-mtx]'))) { await exportaTabla(el.getAttribute('data-mtx')); return; }
-  if ((el = cl('[data-cd],[data-cm],[data-ce],[data-cx]'))) { if (consultaAction(el)) return; }
+  if ((el = cl('[data-cd],[data-cm],[data-ce],[data-cx],[data-cfa],[data-cfq],[data-cfl]'))) {
+    if (consultaAction(el)) return;
+  }
   if ((el = cl('[data-adm]'))) { await admAction(el.getAttribute('data-adm')); return; }
   if ((el = cl('[data-load]'))) {
     const modo = el.getAttribute('data-load');
@@ -457,6 +459,11 @@ document.addEventListener('click', async e => {
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { $$('.expmenu').forEach(m => m.remove()); hideTip(); return; }
+  // Escribir el valor y pulsar Enter: nadie va a buscar el boton con el raton
+  // despues de teclear, y sin esto la tecla no hace nada.
+  if (e.key === 'Enter' && e.target && e.target.id === 'cqVal') {
+    e.preventDefault(); consultaAnade(); return;
+  }
   if (e.key !== 'Enter' && e.key !== ' ') return;
   const a = document.activeElement;
   if (!a) return;

@@ -72,6 +72,18 @@ eliges por qué agrupar —hasta cuatro cosas a la vez: aplicación, versión, e
 versión de Windows, categoría, cumplimiento— y qué medir —instalaciones, equipos distintos,
 aplicaciones, cumplen, no cumplen, % al día—, y sale la tabla. De ahí se baja en Excel o CSV.
 
+Y se puede **filtrar dentro de la consulta**, con las condiciones que hagan falta. Cada una
+es un campo, una comparación —empieza por, contiene, es exactamente, termina en, y sus
+negativos— y uno o varios valores. Dentro de una condición los valores van en **o**:
+`rbo, rvo` en «Equipo empieza por» trae los dos prefijos. Entre condiciones van en **y**:
+cada una que añadas estrecha el resultado. Es como se pregunta de verdad —«los equipos que
+empiezan por rbo o rvo» es una pregunta sobre el nombre, no dos— y dejar elegir y/o en cada
+línea multiplicaría por tres las formas de equivocarse.
+
+La prueba se hace una vez por **valor distinto**, no una por fila: en un parque de cuatro
+millones de filas hay cuarenta mil nombres de equipo, así que son cuarenta mil comparaciones
+y no cuatro millones. Dos condiciones sobre 14.000 filas tardan 4 ms.
+
 La exportación lleva **el resultado entero**, no las filas que se ven en pantalla. El libro
 de Excel incluye una segunda hoja con la consulta que lo generó: qué se agrupó, qué se midió
 y qué filtros estaban puestos, para que el archivo se explique solo dentro de seis meses.

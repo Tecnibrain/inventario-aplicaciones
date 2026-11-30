@@ -17,7 +17,39 @@
 
 /* Lo elegido. No se guarda entre sesiones a proposito: una consulta es una
    pregunta de ahora, no una configuracion. */
-const CONS = { dims: ['appKey'], meds: ['equipos', 'inst'], res: null, firma: '' };
+const CONS = { dims: ['appKey'], meds: ['equipos', 'inst'], filtros: [], res: null, firma: '' };
+
+/* ---------------------------------------------------------------------------
+   Los filtros de la consulta
+   ---------------------------------------------------------------------------
+   Dos niveles, y el reparto no es caprichoso:
+
+     dentro de una condicion, los valores van en O   «empieza por rbo, rvo»
+     entre condiciones, van en Y                     «...y ademas Windows 25H2»
+
+   Es como se pregunta de verdad. «Los equipos que empiezan por rbo o rvo» es
+   UNA pregunta sobre el nombre del equipo, no dos; y cuando se anade otra
+   condicion casi siempre es para estrechar, no para ampliar. Dejar elegir Y/O
+   en cada linea da mas poder y multiplica por tres las formas de equivocarse.
+   ------------------------------------------------------------------------- */
+const CONS_OPS = {
+  emp:   { l: 'empieza por',    neg: false, f: (v, t) => v.startsWith(t) },
+  con:   { l: 'contiene',       neg: false, f: (v, t) => v.indexOf(t) >= 0 },
+  es:    { l: 'es exactamente', neg: false, f: (v, t) => v === t },
+  fin:   { l: 'termina en',     neg: false, f: (v, t) => v.endsWith(t) },
+  noemp: { l: 'no empieza por', neg: true,  f: (v, t) => v.startsWith(t) },
+  nocon: { l: 'no contiene',    neg: true,  f: (v, t) => v.indexOf(t) >= 0 }
+};
+
+/* Para comparar: minusculas y sin tildes, pero conservando espacios y signos.
+   El norm() de las cabeceras tira todo lo que no sea a-z0-9, y aqui eso
+   impediria buscar «microsoft 365» o un guion en el nombre de un equipo. */
+const consNorm = s => String(s == null ? '' : s).normalize('NFD')
+  .replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+/* Un campo, varios valores. Se parte por coma, por punto y coma y por salto de
+   linea; por espacios NO, que hay nombres de aplicacion con espacios. */
+const consValores = s => String(s || '').split(/[,;\n]+/).map(consNorm).filter(Boolean);
 
 /* Por encima de esto la respuesta deja de ser una respuesta: son datos en
    crudo, y para eso esta la exportacion del archivo entero. Excel ademas se
@@ -181,11 +213,68 @@ function lectorDim(T, d) {
 }
 
 /* ---------------------------------------------------------------------------
+   Aplicar los filtros
+   ---------------------------------------------------------------------------
+   La prueba se hace UNA VEZ POR VALOR DISTINTO, no una por fila. Un parque de
+   cuatro millones de filas tiene cuarenta mil nombres de equipo distintos: se
+   mira cuales empiezan por «rbo» -cuarenta mil comparaciones de cadena- y
+   despues cada fila solo pregunta por su entero. Lo contrario serian cuatro
+   millones de startsWith, que es cien veces mas trabajo para la misma
+   respuesta.
+   ------------------------------------------------------------------------- */
+function filtroOk(T, f) {
+  const O = CONS_OPS[f.op];
+  const terms = consValores(f.val);
+  if (!O || !terms.length) return null;
+  const L = lectorDim(T, f.campo);
+  if (!L) return null;
+
+  const ok = new Uint8Array(L.vals.length);
+  for (let k = 0; k < L.vals.length; k++) {
+    let v = L.vals[k] == null ? '' : String(L.vals[k]);
+    if (!v && L.vacio) v = L.vacio;
+    // Se compara contra lo que se VE en la tabla: la clave de aplicacion se
+    // guarda como «Microsoft Corporation / microsoft edge» y nadie escribiria
+    // eso en una caja de busqueda.
+    if (L.et) v = String(L.et(v));
+    const hay = terms.some(t => O.f(consNorm(v), t));
+    // En negativo, los valores siguen en O pero la condicion se invierte: «no
+    // contiene rbo, rvo» es no contener ninguno de los dos, no cualquiera.
+    ok[k] = (O.neg ? !hay : hay) ? 1 : 0;
+  }
+  return { a: L.a, mapa: L.mapa, ok };
+}
+
+/** Las filas que pasan todas las condiciones. Sin filtros, las mismas. */
+function filtraConsulta(T, rows) {
+  if (!CONS.filtros.length) return rows;
+  const ms = CONS.filtros.map(f => filtroOk(T, f)).filter(Boolean);
+  if (!ms.length) return rows;
+
+  const n = rows.length, idx = rows.idx;
+  const sale = new Int32Array(n);
+  let m = 0;
+  for (let k = 0; k < n; k++) {
+    const i = idx ? idx[k] : k;
+    let pasa = true;
+    for (let x = 0; x < ms.length; x++) {
+      const F = ms[x];
+      const id = F.a ? (F.mapa ? F.mapa[F.a[i]] : F.a[i]) : 0;
+      if (!F.ok[id]) { pasa = false; break; }
+    }
+    if (pasa) sale[m++] = i;
+  }
+  return Filas(T, sale.subarray(0, m));
+}
+
+/* ---------------------------------------------------------------------------
    La consulta
    ------------------------------------------------------------------------- */
 function calculaConsulta(rows) {
   const t0 = performance.now();
   const T = M.tabla;
+  const antes = rows.length;
+  rows = filtraConsulta(T, rows);
   const lect = (CONS.dims.length ? CONS.dims : ['appKey']).map(d => lectorDim(T, d)).filter(Boolean);
   if (!lect.length) return null;
 
@@ -308,6 +397,7 @@ function calculaConsulta(rows) {
   }
 
   return { lect, meds, filas, pasado, ms: Math.round(performance.now() - t0),
+           nFilas: rows.length, antes,
            sinDistintos: distintos.length > 0 && !distVivo && !dist.every(x => x.trivial) };
 }
 
@@ -316,7 +406,8 @@ const MEDIDA_DE_DIST = { device: 'equipos', appKey: 'apps', ver: 'vers' };
 
 /** Se recalcula solo cuando cambia algo: filtros, estándar o la propia consulta. */
 function consultaActual(rows) {
-  const firma = firmaRender() + '|' + CONS.dims.join(',') + '|' + CONS.meds.join(',');
+  const firma = firmaRender() + '|' + CONS.dims.join(',') + '|' + CONS.meds.join(',') +
+    '|' + CONS.filtros.map(f => f.campo + f.op + f.val).join('&');
   if (CONS.firma === firma && CONS.res) return CONS.res;
   CONS.firma = firma;
   return (CONS.res = calculaConsulta(rows));
@@ -350,6 +441,42 @@ function chipsDim(disp) {
     }).join('') + '</div>').join('');
 }
 
+/* La fila de filtros: lo ya puesto como pastillas que se quitan al pulsarlas,
+   y detras el formulario para anadir otra. El formulario no guarda estado en
+   ninguna parte: al pulsar «Añadir» se lee lo que hay en los tres controles y
+   se vuelve a pintar vacio. Un borrador en CONS habria que sincronizarlo en
+   cada tecla y no aporta nada. */
+function filaFiltros(disp) {
+  const campos = Object.keys(DIM_CONS).filter(k => disp[k]);
+  const puestos = CONS.filtros.map((f, i) => {
+    const D = DIM_CONS[f.campo] || {}, O = CONS_OPS[f.op] || {};
+    const vals = consValores(f.val);
+    // Nada de <b> aqui: en un chip encendido es la insignia redonda del numero
+    // de dimension, y el nombre del campo saldria metido en un circulo.
+    return `<button class="cq-chip on cq-f" data-cfq="${i}" title="Quitar esta condición">` +
+      `<span class="cq-fk">${esc(D.l || f.campo)}</span> ${esc(O.l || f.op)} ` +
+      `<span class="cq-fv">${esc(vals.join(' o '))}</span>` +
+      `<span class="cq-fx">×</span></button>`;
+  }).join('');
+
+  return `<div class="cq-row"><span class="cq-tit">Filtrar</span><div class="cq-grp cq-fwrap">
+      ${puestos}${CONS.filtros.length > 1
+        ? `<button class="cq-chip" data-cfl="1" title="Quitar todas las condiciones">Limpiar</button>` : ''}
+      <span class="cq-form">
+        <select id="cqCampo" class="cq-sel" aria-label="Campo">${
+          campos.map(k => `<option value="${k}">${esc(DIM_CONS[k].l)}</option>`).join('')}</select>
+        <select id="cqOp" class="cq-sel" aria-label="Condición">${
+          Object.keys(CONS_OPS).map(k => `<option value="${k}">${esc(CONS_OPS[k].l)}</option>`).join('')}</select>
+        <input id="cqVal" class="cq-in" placeholder="rbo, rvo" autocomplete="off"
+               aria-label="Valores, separados por comas">
+        <button class="cq-chip cq-add" data-cfa="1">Añadir</button>
+      </span>
+    </div></div>
+    <div class="cq-row"><span class="cq-tit"></span><span class="cq-hint">Varios valores
+      separados por comas van en <b>o</b>: <span class="mono">rbo, rvo</span> trae los dos.
+      Cada condición que añadas <b>estrecha</b> el resultado.</span></div>`;
+}
+
 function chipsMed() {
   return Object.keys(MED_CONS).map(k =>
     `<button class="cq-chip${CONS.meds.indexOf(k) >= 0 ? ' on' : ''}" data-cm="${k}"` +
@@ -369,6 +496,7 @@ function vConsulta(A, rows) {
     `<div class="cq-panel">
       <div class="cq-row"><span class="cq-tit">Agrupar por</span>${chipsDim(disp)}</div>
       <div class="cq-row"><span class="cq-tit">Medir</span><div class="cq-grp">${chipsMed()}</div></div>
+      ${filaFiltros(disp)}
       <div class="cq-row"><span class="cq-tit">Ejemplos</span><div class="cq-grp">${
         CONS_EJEMPLOS.map((e, i) => `<button class="cq-chip" data-ce="${i}">${esc(e.l)}</button>`).join('')
       }</div></div>
@@ -376,8 +504,12 @@ function vConsulta(A, rows) {
 
   if (!res || !res.filas.length) {
     return cabecera + `<div class="mt-wrap"><div class="empty" style="padding:34px;line-height:1.7">
-      ${CONS.dims.length ? 'La combinación de filtros y dimensiones no deja ninguna fila.'
-        : 'Elige al menos una cosa por la que agrupar.'}
+      ${!CONS.dims.length ? 'Elige al menos una cosa por la que agrupar.'
+        : CONS.filtros.length
+          ? `<b>Ninguna fila pasa ${CONS.filtros.length === 1 ? 'la condición' : 'las ' + fmt(CONS.filtros.length) + ' condiciones'}.</b><br>
+             Recuerda que entre condiciones mandan todas a la vez. Quita alguna, o mete los
+             valores en una sola separados por comas para que vayan en «o».`
+          : 'La combinación de filtros y dimensiones no deja ninguna fila.'}
     </div></div>`;
   }
 
@@ -421,7 +553,10 @@ function vConsulta(A, rows) {
   return cabecera + avisos +
     `<div class="grid kpis" style="margin:14px 0 4px">
       ${kpi({ ic: 'chart', label: 'Filas del resultado', value: fmt(res.filas.length),
-        sub: res.pasado ? 'cortado en el tope' : `agrupando <b>${fmt(rows.length)}</b> del inventario` })}
+        sub: res.pasado ? 'cortado en el tope'
+          : CONS.filtros.length
+            ? `agrupando <b>${fmt(res.nFilas)}</b> filas que pasan el filtro, de ${fmt(res.antes)}`
+            : `agrupando <b>${fmt(res.nFilas)}</b> del inventario` })}
       ${kpi({ ic: 'layers', label: 'Instalaciones', value: fmt(totalInst),
         sub: 'suma de lo que cae en la tabla' })}
       ${kpi({ ic: 'clock', label: 'Calculado en', value: res.ms + ' ms',
@@ -497,6 +632,10 @@ async function exportaConsulta(kind) {
   toast('Generando el libro de Excel…');
   const ctx = [['Consulta', CONS.dims.map(d => (DIM_CONS[d] || {}).l || d).join(' × ')],
                ['Medidas', CONS.meds.map(m => (MED_CONS[m] || {}).l || m).join(', ')],
+               ['Condiciones', CONS.filtros.map(f =>
+                 ((DIM_CONS[f.campo] || {}).l || f.campo) + ' ' +
+                 ((CONS_OPS[f.op] || {}).l || f.op) + ' ' +
+                 consValores(f.val).join(' o ')).join('  Y  ') || 'ninguna'],
                ['Filtros activos', activeDims().map(d => DIMS[d] + ': ' + Array.from(S.f[d]).join(', ')).join(' | ') || 'ninguno'],
                ['Búsqueda', S.q || 'ninguna'],
                ['Archivo', M.fileName || ''],
@@ -542,9 +681,34 @@ function consultaAction(el) {
     }
     return true;
   }
+  if (el.getAttribute('data-cfa')) { consultaAnade(); return true; }
+  const q = el.getAttribute('data-cfq');
+  if (q != null) {
+    CONS.filtros.splice(+q, 1);
+    CONS.firma = ''; S.limit = {}; render(); return true;
+  }
+  if (el.getAttribute('data-cfl')) {
+    CONS.filtros = []; CONS.firma = ''; S.limit = {}; render(); return true;
+  }
   const x = el.getAttribute('data-cx');
   if (x) { exportaConsulta(x); return true; }
   return false;
+}
+
+/** Lee el formulario, anade la condicion y vuelve a pintar. */
+function consultaAnade() {
+  const c = $('#cqCampo'), o = $('#cqOp'), v = $('#cqVal');
+  if (!c || !o || !v) return;
+  const val = v.value.trim();
+  if (!val) { v.focus(); toast('Escribe al menos un valor'); return; }
+  if (CONS.filtros.length >= 6) { toast('Seis condiciones es el máximo'); return; }
+  // Cambiar el valor de una condicion que ya esta es lo normal -te has
+  // equivocado escribiendo- y anadir dos veces el mismo campo con el mismo
+  // operador casi nunca es lo que se quiere: se sustituye.
+  const i = CONS.filtros.findIndex(f => f.campo === c.value && f.op === o.value);
+  if (i >= 0) CONS.filtros[i].val = val;
+  else CONS.filtros.push({ campo: c.value, op: o.value, val });
+  CONS.firma = ''; S.limit = {}; render();
 }
 
 /* Se registra aqui y no en la tabla de vistas: asi no hay que confiar en que el

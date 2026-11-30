@@ -240,3 +240,20 @@ table.mt select.cell{background:var(--surface-2);border:1px solid var(--line);bo
 .drop-art .a-bar2{fill:var(--brand);opacity:.35}
 .drop-art .a-dot{fill:var(--brand)}
 .drop-card.hot .drop-art .a-doc{stroke:var(--brand);fill:#10201F}
+
+/* --- El constructor de filtros de la consulta libre ----------------------- */
+.cq-fwrap{align-items:center}
+.cq-form{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cq-sel,.cq-in{background:var(--surface-2);border:1px solid var(--line);color:var(--ink);
+  border-radius:8px;padding:6px 9px;font-size:12px;font-family:inherit;font-weight:600;outline:none}
+.cq-sel:focus,.cq-in:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(15,254,251,.1)}
+.cq-in{width:170px;font-family:var(--font-m);font-weight:500}
+.cq-in::placeholder{color:var(--ink-4);font-weight:400}
+.cq-chip.cq-add{border-color:var(--brand);color:var(--brand)}
+.cq-chip.cq-f{padding-right:7px;gap:5px;font-weight:600}
+.cq-chip.cq-f .cq-fk{color:var(--ink);font-weight:800}
+.cq-chip.cq-f .cq-fv{font-family:var(--font-m);font-weight:500;opacity:.85}
+.cq-chip.cq-f .cq-fx{margin-left:3px;opacity:.6;font-weight:800}
+.cq-chip.cq-f:hover .cq-fx{opacity:1;color:var(--crit-ink)}
+.cq-hint{font-size:11.5px;color:var(--ink-4);line-height:1.6}
+.cq-hint b{color:var(--ink-3)}
