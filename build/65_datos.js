@@ -136,6 +136,40 @@ DeviceTvmSoftwareInventory
           EndOfSupportStatus, OSVersionInfo, Timestamp`;
 }
 
+/**
+ * Vulnerabilidades. Dos consultas porque son dos preguntas distintas:
+ *
+ *   vulnerabilidades  una fila por equipo, aplicacion y CVE. Es el detalle que
+ *                     llena la ficha de cada equipo, y el que mas filas trae.
+ *   vulnResumen       una fila por CVE, con el recuento de equipos. Cabe
+ *                     entero aunque el parque sea grande, pero no dice QUE
+ *                     equipo tiene cada cosa.
+ *
+ * Las dos son de solo lectura: salen de Advanced Hunting con
+ * ThreatHunting.Read.All y no escriben nada en Defender ni en Intune.
+ */
+function kqlVulns() {
+  return KQL_EQUIPOS() + `
+DeviceTvmSoftwareVulnerabilities
+| join kind=inner Equipos on DeviceId
+| project DeviceName, UserName, SoftwareVendor, SoftwareName, SoftwareVersion,
+          CveId, VulnerabilitySeverityLevel, RecommendedSecurityUpdate,
+          RecommendedSecurityUpdateId, OSVersionInfo, Timestamp`;
+}
+
+function kqlVulnResumen() {
+  return KQL_EQUIPOS() + `
+DeviceTvmSoftwareVulnerabilities
+| join kind=inner Equipos on DeviceId
+| summarize Equipos          = dcount(DeviceId),
+            SoftwareVendor   = any(SoftwareVendor),
+            SoftwareName     = any(SoftwareName),
+            SoftwareVersion  = any(SoftwareVersion),
+            RecommendedSecurityUpdate = any(RecommendedSecurityUpdate)
+  by CveId, VulnerabilitySeverityLevel
+| order by Equipos desc`;
+}
+
 /** Detalle completo. El troceado lo pone el bloque de equipos. */
 function kqlDetalle(lote, total) {
   const prev = CFG.kql && { lotes: CFG.kql.lotes, lote: CFG.kql.lote };
@@ -199,7 +233,9 @@ function kqlContar(q) {
 const KQL = {
   parque:      { l: 'Parque de equipos', d: 'Una fila por equipo. Da el censo real, el usuario y la última sincronización.', f: kqlParque },
   catalogo:    { l: 'Catálogo agregado',  d: 'Una fila por aplicación y versión con el recuento de equipos. Cubre el 100 % del parque sin traer el detalle.', f: kqlCatalogo },
-  excepciones: { l: 'Excepciones',        d: 'Las instalaciones por debajo de la versión aprobada. Es la lista de trabajo: qué equipo, qué aplicación y qué versión tiene.', f: kqlExcepciones }
+  excepciones: { l: 'Excepciones',        d: 'Las instalaciones por debajo de la versión aprobada. Es la lista de trabajo: qué equipo, qué aplicación y qué versión tiene.', f: kqlExcepciones },
+  vulnerabilidades: { l: 'Vulnerabilidades', d: 'Una fila por equipo, aplicación y CVE. Es el detalle: qué equipo tiene qué vulnerabilidad y con qué actualización se cierra. La que más filas trae.', f: kqlVulns },
+  vulnResumen:      { l: 'Vulnerabilidades (resumen)', d: 'Una fila por CVE con el recuento de equipos. Cabe entera aunque el parque sea grande, pero no dice en qué equipo está cada una.', f: kqlVulnResumen }
 };
 
 /* ---- 24.2 autenticacion PKCE ------------------------------------------- */
@@ -1122,7 +1158,8 @@ function scriptPowerShell(lotes, modo) {
   const bloques = [
     ['parque',      'Parque de equipos',  kqlParque()],
     ['catalogo',    'Catalogo agregado',  kqlCatalogo()],
-    ['excepciones', 'Excepciones',        kqlExcepciones()]
+    ['excepciones', 'Excepciones',        kqlExcepciones()],
+    ['vulnerabilidades', 'Vulnerabilidades', kqlVulns()]
   ];
   let cuerpo = '';
   for (const [id, titulo, kql] of bloques) {
@@ -1286,6 +1323,42 @@ function vDatos(A, rows) {
           <li><b>Instalar módulos.</b> El script habla con OAuth por su cuenta, así que funciona en
             Windows PowerShell 5.1.</li>
         </ul>
+      </div>
+    </div>` +
+    sec('Consultas de Defender',
+        'Todas son de solo lectura. Cópialas en Advanced Hunting, o bájate el script que las ejecuta y deja los CSV') +
+    `<div class="banner" style="margin-bottom:16px">${ico('shield')}<div>
+      <b>Modo consulta, y nada más.</b> Lo único que hace falta es
+      <code>ThreatHunting.Read.All</code>: leer. No se escribe en Defender ni en Intune, no hay
+      acción de remediación y no hay ningún endpoint de escritura en juego. Lo que devuelven las
+      consultas se queda en esta página.
+    </div></div>
+    <div class="card">
+      <div class="card-h"><div><h3>${esc(KQL[sel] ? KQL[sel].l : sel)}</h3>
+        <p>${KQL[sel] ? KQL[sel].d : ''}</p></div></div>
+      <div style="margin-top:12px">
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
+          ${Object.keys(KQL).map(k =>
+            `<button class="tbtn" data-kql="${esc(k)}" aria-pressed="${k === sel}"` +
+            `${k === sel ? ' style="border-color:var(--brand);color:var(--brand-ink)"' : ''}>` +
+            `${esc(KQL[k].l)}</button>`).join('')}
+        </div>
+        <textarea id="kqlBox" data-kqlsave="${esc(sel)}" rows="13" spellcheck="false"
+          style="width:100%;font-family:var(--font-m);font-size:12px;line-height:1.55;
+                 background:var(--surface-1);color:var(--ink);border:1px solid var(--line);
+                 border-radius:8px;padding:11px;resize:vertical">${esc(texto)}</textarea>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+          <button class="btn btn-p" data-kqlact="copiar">Copiar la consulta</button>
+          <button class="btn" data-kqlact="graph">Cuerpo JSON para Graph Explorer</button>
+          <button class="btn" data-kqlact="contar">Solo contar filas</button>
+          <button class="btn" data-kqlact="diagnostico">Diagnóstico por pasos</button>
+          <button class="btn" data-kqlact="restaurar">Restaurar</button>
+          <button class="btn" data-gx="defender">Descargar extraer-defender.ps1</button>
+        </div>
+        <p class="mini" style="margin:10px 0 0;color:var(--ink-4)">
+          Lo que edites aquí se guarda y es lo que se lleva el script. «Restaurar» vuelve a la
+          consulta original. El export que salga se arrastra al tablero tal cual: la vista de
+          <b>Vulnerabilidades</b> se reconoce sola por la columna <code>CveId</code>.</p>
       </div>
     </div>` +
     sec('Intune', 'Un script, un archivo: pide el inventario, lo convierte y deja el .parquet') +

@@ -627,6 +627,10 @@ async function exportaTabla(id) {
 
 /* ---- acciones de la conexión con Defender ---- */
 async function gxAction(a) {
+  if (a === 'defender') {
+    const modo = ($('#inModo') || {}).value || 'aplicacion';
+    return saveFile('extraer-defender.ps1', scriptPowerShell(0, modo), 'text/plain;charset=utf-8');
+  }
   if (a !== 'intune') return;
   const opts = { detalle: true, filtro: (($('#inFiltro') || {}).value || '').trim() };
   const modo = ($('#inModo') || {}).value || 'aplicacion';

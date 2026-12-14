@@ -54,6 +54,46 @@ tuyas de esa misma versión de Windows. No se traduce a meses a propósito: har�
 tabla de cada compilación con su día de publicación, Microsoft la cambia cada mes, y una
 tabla vieja miente con más aplomo que no tener ninguna.
 
+### Vulnerabilidades
+
+La vista **Vulnerabilidades** es la otra mitad del control de software: el inventario dice qué
+hay instalado, y esto dice qué se sabe de lo que hay instalado. Sale de la tabla
+`DeviceTvmSoftwareVulnerabilities` de Advanced Hunting, con **un permiso de solo lectura**
+(`ThreatHunting.Read.All`). No se escribe nada en Defender ni en Intune, no hay acción de
+remediación por medio, y lo que cargues no sale de la página.
+
+En **Origen de datos** hay dos consultas, y la diferencia importa:
+
+| Consulta | Una fila por | Dice en qué equipo | Tamaño |
+|---|---|---|---|
+| `Vulnerabilidades` | equipo × aplicación × CVE | sí | la que más filas trae |
+| `Vulnerabilidades (resumen)` | CVE | no, solo cuántos | cabe entera |
+
+Cópiala en Advanced Hunting, exporta, y **arrastra el CSV tal cual**: se reconoce solo por la
+columna `CveId`. La del detalle es la que llena la ficha de cada equipo; la del resumen sirve
+para medir el parque entero cuando el detalle no cabe.
+
+Un export de CVE trae la misma aplicación repetida una vez por vulnerabilidad. Eso **no** entra
+así en el inventario: los CVE van a su propio almacén y al catálogo le llega una copia sin
+instalaciones repetidas. Si no, un Chrome con treinta CVE contaría como treinta Chromes.
+
+Lo que se calcula:
+
+- **Por dónde empezar.** La misma actualización cierra muchos CVE a la vez, así que la cola se
+  ordena por *equipos que arregla*, no por número de vulnerabilidades. Es la única ordenación
+  que se traduce en trabajo.
+- **Cuatro peldaños de severidad** —crítica, alta, media, baja—, contados sobre CVE
+  **distintos**: un CVE que afecta a cuatrocientos equipos es una vulnerabilidad, no
+  cuatrocientas.
+- **Cobertura.** Cuántos de los equipos que conoce el tablero traen datos de CVE. Si el export
+  venía troceado, aquí se ve.
+- **En la ficha de cada equipo**, sus CVE ordenados por severidad y las actualizaciones que
+  cierran lo crítico y lo alto.
+
+Es una **foto, no un seguimiento**: un export dice qué hay hoy, no si una vulnerabilidad lleva
+dos semanas o dos meses abierta. Para eso hacen falta exports fechados y guardados, que el
+tablero compara en **Tendencias**.
+
 ### Bajarse cualquier tabla
 
 Toda tabla del tablero lleva un botón **Excel** a la derecha de su buscador. Se lleva la tabla
@@ -311,7 +351,8 @@ línea dentro de un campo entrecomillado — los tres casos aparecen en nombres 
 ### Lo que Intune no trae
 
 - `EndOfSupportStatus`: el software fuera de soporte.
-- Vulnerabilidades y CVE.
+- Vulnerabilidades y CVE. Eso solo está en Defender, y es lo que llena la vista
+  **Vulnerabilidades**.
 - Los equipos con sensor de Defender que **no** estén inscritos en Intune.
 
 Por eso las dos fuentes no se sustituyen, se complementan: **cárgalas juntas** y el tablero las

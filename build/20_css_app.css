@@ -257,3 +257,9 @@ table.mt select.cell{background:var(--surface-2);border:1px solid var(--line);bo
 .cq-chip.cq-f:hover .cq-fx{opacity:1;color:var(--crit-ink)}
 .cq-hint{font-size:11.5px;color:var(--ink-4);line-height:1.6}
 .cq-hint b{color:var(--ink-3)}
+
+/* ---- severidad de vulnerabilidad: cuatro peldanos, no tres -----------------
+   El semaforo de cumplimiento tiene ok / warn / bad. Un CVE necesita uno mas
+   entre el ambar y el rojo, que es donde cae «alta»: ni es lo peor ni es un
+   aviso menor. El color ya estaba definido para las tarjetas (--serious). */
+.sem.serious{--c:var(--serious);color:var(--serious-ink)}

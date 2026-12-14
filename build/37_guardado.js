@@ -77,7 +77,11 @@ function paqueteModelo() {
     fuentes: M.sources.map(s => ({
       name: s.name, sheet: s.sheet, shape: s.shape, cols: s.cols, headers: s.headers,
       truncado: s.truncado, filas: s.filas, equipos: s.equipos, idx: s.idx, devs: s.devs
-    }))
+    })),
+    // Los CVE viven fuera de la tabla columnar, asi que hay que guardarlos
+    // aparte o se perderian al recargar mientras el inventario vuelve solo.
+    // IndexedDB clona Map y Set tal cual, asi que no hay que aplanar nada.
+    vulns: V.on ? volcadoVulns() : null
   };
 }
 
@@ -111,6 +115,7 @@ async function restaurarModelo() {
   M.esParquet = !!p.esParquet;
   M.archivo = null;                    // el archivo no se guardo; se dice cual era
   M.archivoNombre = p.archivo || '';
+  if (p.vulns) montaVulns(p.vulns); else resetVulns();
   mergeSources();
   M.aggFull = aggregate(M.rows);
   M.effVer = effVersions(M.rows);

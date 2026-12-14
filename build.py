@@ -38,6 +38,7 @@ PARTES = [
     '60_views_b.js',     # versiones, tendencias, mapas, informe, administracion
     '62_consulta.js',    # consulta libre: agrupar por lo que sea y exportarlo
     '63_parches.js',     # nivel de parche del parque: compilacion y KB
+    '64_vulns.js',       # CVE por equipo y aplicacion (solo lectura)
     '65_datos.js',       # consultas KQL y conexion con Defender (PKCE)
     '70_app.js',         # navegacion, exportacion, interaccion, carga y cierre
 ]

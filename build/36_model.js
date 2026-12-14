@@ -118,6 +118,7 @@ function resetModel() {
 function resetOrigen() {
   M.archivo = null; M.archivoNombre = ''; M.esParquet = false; M.completo = [];
   M.indice = null;
+  resetVulns();
 }
 
 function addSource(grid, fileName, sheet, reset) {
@@ -129,6 +130,16 @@ function addSource(grid, fileName, sheet, reset) {
     grid = rem.grid;
     toast(`Export de remediación: ${fmt(rem.equipos)} equipos, ${fmt(rem.filas)} filas` +
           (rem.cortados ? ` · ${fmt(rem.cortados)} con la salida cortada por Intune` : ''));
+  }
+  // Un export de vulnerabilidades trae una fila por equipo x aplicacion x CVE.
+  // Los CVE se quedan en su propio almacen y al inventario le llega la misma
+  // cuadricula sin instalaciones repetidas: si no, un Chrome con treinta CVE
+  // entraria como treinta instalaciones distintas del mismo Chrome.
+  const vul = cargaVulns(grid, fileName, !!reset);
+  if (vul) {
+    grid = vul.grid;
+    toast(`Vulnerabilidades: ${fmt(vul.cves)} CVE sobre ${fmt(vul.equipos)} equipos` +
+          (vul.quitadas ? ` · ${fmt(vul.quitadas)} filas repetidas fuera del inventario` : ''));
   }
   const headers = (grid[0] || []).map(h => String(h == null ? '' : h).trim());
   // Antes de detectar nada: si la cabecera llego entera en una sola columna, lo

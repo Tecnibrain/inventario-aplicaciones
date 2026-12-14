@@ -705,6 +705,7 @@ function vEquipo(A, rows, dev) {
         <div class="alert-d">${c.noAuth.map(k => '<b>' + esc(appLabel(k)) + '</b>').join(' · ')}</div>
       </div></div></div>` : '') +
     bloqueParches(dev) +
+    bloqueVulns(dev) +
     sec('Aplicaciones instaladas', delIndice
       ? 'Todas las del inventario completo, ordenadas por severidad: primero lo que hay que corregir'
       : 'Ordenadas por severidad: primero lo que hay que corregir') +
